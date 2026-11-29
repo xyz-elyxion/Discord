@@ -7,15 +7,17 @@
 import "./settings.css";
 
 import { isPluginEnabled } from "@api/PluginManager";
+import { BaseText } from "@components/BaseText";
+import { Button } from "@components/Button";
 import { Divider } from "@components/Divider";
 import { Heading } from "@components/Heading";
 import { resolveError } from "@components/settings/tabs/plugins/components/Common";
 import { ActivityType } from "@limeyV1/discord-types/enums";
 import { debounce } from "@shared/debounce";
 import { classNameFactory } from "@utils/css";
-import { Select, Text, TextInput, useState } from "@webpack/common";
+import { Modal, openModal, Select, showToast, Text, TextInput, useState } from "@webpack/common";
 
-import CustomRPCPlugin, { setRpc, settings, TimestampMode } from ".";
+import CustomRPCPlugin, { applyRpcSet, deleteRpcSet, RpcSet, saveRpcSet, setRpc, settings, TimestampMode } from ".";
 
 const cl = classNameFactory("vc-customRPC-settings-");
 
@@ -151,11 +153,133 @@ function SelectSetting<T>({ settingsKey, label, options, disabled }: SelectOptio
     );
 }
 
+function describeSet(set: RpcSet) {
+    const parts = [set.config.appName, set.config.details, set.config.state]
+        .filter((part): part is string => !!part);
+
+    const summary = parts.length ? parts.join(" · ") : "No application name";
+    return `${summary} — saved ${new Date(set.updatedAt).toLocaleDateString()}`;
+}
+
+function confirmDeleteSet(set: RpcSet, onDeleted: () => void) {
+    openModal(props => (
+        <Modal
+            {...props}
+            title="Delete set"
+            subtitle={`"${set.name}" will be removed. The fields above stay as they are.`}
+        >
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <Button variant="secondary" onClick={props.onClose}>Cancel</Button>
+                <Button
+                    variant="dangerPrimary"
+                    onClick={() => {
+                        props.onClose();
+                        deleteRpcSet(set.name);
+                        onDeleted();
+                        showToast(`Deleted set "${set.name}"`, "success");
+                    }}
+                >
+                    Delete
+                </Button>
+            </div>
+        </Modal>
+    ));
+}
+
+function RpcSets() {
+    const [name, setName] = useState("");
+    const [sets, setSets] = useState<RpcSet[]>(settings.store.sets ?? []);
+    const [error, setError] = useState<string | null>(null);
+
+    function refresh() {
+        setSets([...(settings.store.sets ?? [])]);
+    }
+
+    function handleSave() {
+        const problem = saveRpcSet(name);
+        if (problem != null) {
+            setError(problem);
+            return;
+        }
+
+        const savedName = name.trim();
+        setError(null);
+        setName("");
+        refresh();
+        showToast(`Saved set "${savedName}"`, "success");
+    }
+
+    return (
+        <div className={cl("sets")}>
+            <Heading tag="h5">Saved sets</Heading>
+            <Text variant="text-sm/normal" className={cl("muted")}>
+                Save the fields below under a name, then load them again whenever you want that presence.
+                Loading a set replaces every field, so nothing leaks over from the set you were using before.
+            </Text>
+
+            <div className={cl("set-add")}>
+                <TextInput
+                    value={name}
+                    onChange={v => {
+                        setName(v);
+                        setError(null);
+                    }}
+                    placeholder="Set name (e.g. Coding)"
+                />
+                <Button onClick={handleSave}>Save current</Button>
+            </div>
+            {error && <Text className={cl("error")} variant="text-sm/normal">{error}</Text>}
+
+            {sets.length === 0 ? (
+                <Text variant="text-sm/normal" className={cl("muted")}>
+                    No saved sets yet. Fill in the fields, type a name, and press Save current.
+                </Text>
+            ) : sets.map(set => (
+                <div className={cl("set-row")} key={set.name}>
+                    <div className={cl("set-name")}>
+                        <BaseText size="md" weight="medium">{set.name}</BaseText>
+                        <Text variant="text-xs/normal" className={cl("muted")}>{describeSet(set)}</Text>
+                    </div>
+                    <Button
+                        size="small"
+                        onClick={() => {
+                            if (applyRpcSet(set.name)) showToast(`Using set "${set.name}"`, "success");
+                        }}
+                    >
+                        Use
+                    </Button>
+                    <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={() => {
+                            if (saveRpcSet(set.name) == null) {
+                                refresh();
+                                showToast(`Updated set "${set.name}"`, "success");
+                            }
+                        }}
+                    >
+                        Overwrite
+                    </Button>
+                    <Button
+                        size="small"
+                        variant="dangerSecondary"
+                        onClick={() => confirmDeleteSet(set, refresh)}
+                    >
+                        Delete
+                    </Button>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function RPCSettings() {
     const s = settings.use();
 
     return (
         <div className={cl("root")}>
+            <RpcSets />
+            <Divider />
             <SelectSetting
                 settingsKey="type"
                 label="Activity Type"

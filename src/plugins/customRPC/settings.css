@@ -29,3 +29,38 @@
 .vc-customRPC-settings-error {
     color: var(--text-feedback-critical);
 }
+.vc-customRPC-settings-sets {
+    display: grid;
+    gap: 0.5em;
+}
+
+.vc-customRPC-settings-set-add {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.vc-customRPC-settings-set-add > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-customRPC-settings-set-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.5em 0.75em;
+    border-radius: 8px;
+    background: var(--background-mod-muted);
+}
+
+.vc-customRPC-settings-set-name {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 0.15em;
+}
+
+.vc-customRPC-settings-muted {
+    color: var(--text-muted);
+}

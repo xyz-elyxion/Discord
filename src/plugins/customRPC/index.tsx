@@ -24,9 +24,9 @@ import { Card } from "@components/Card";
 import { Divider } from "@components/Divider";
 import { Flex } from "@components/Flex";
 import { Link } from "@components/Link";
+import { Paragraph } from "@components/Paragraph";
 import { Activity } from "@limeyV1/discord-types";
 import { ActivityType } from "@limeyV1/discord-types/enums";
-import { Paragraph } from "@components/Paragraph";
 import { Devs } from "@utils/constants";
 import { isTruthy } from "@utils/guards";
 import { useAwaiter } from "@utils/react";
@@ -52,18 +52,7 @@ export const enum TimestampMode {
     CUSTOM,
 }
 
-export const settings = definePluginSettings({
-    enablePresence: {
-        type: OptionType.BOOLEAN,
-        description: "Whether to show the presence",
-        default: true,
-        onChange: v => setRpc(!v)
-    },
-    config: {
-        type: OptionType.COMPONENT,
-        component: RPCSettings
-    },
-}).withPrivateSettings<{
+export interface RpcConfig {
     appID?: string;
     appName?: string;
     details?: string;
@@ -87,7 +76,105 @@ export const settings = definePluginSettings({
     buttonTwoURL?: string;
     partySize?: number;
     partyMaxSize?: number;
-}>();
+}
+
+export interface RpcSet {
+    name: string;
+    updatedAt: number;
+    config: RpcConfig;
+}
+
+export const settings = definePluginSettings({
+    enablePresence: {
+        type: OptionType.BOOLEAN,
+        description: "Whether to show the presence",
+        default: true,
+        onChange: v => setRpc(!v)
+    },
+    config: {
+        type: OptionType.COMPONENT,
+        component: RPCSettings
+    },
+}).withPrivateSettings<RpcConfig & { sets?: RpcSet[]; }>();
+
+const RPC_CONFIG_KEYS: (keyof RpcConfig)[] = [
+    "appID",
+    "appName",
+    "details",
+    "detailsURL",
+    "state",
+    "stateURL",
+    "type",
+    "streamLink",
+    "timestampMode",
+    "startTime",
+    "endTime",
+    "imageBig",
+    "imageBigURL",
+    "imageBigTooltip",
+    "imageSmall",
+    "imageSmallURL",
+    "imageSmallTooltip",
+    "buttonOneText",
+    "buttonOneURL",
+    "buttonTwoText",
+    "buttonTwoURL",
+    "partySize",
+    "partyMaxSize",
+];
+
+/** Values used for fields a saved set does not mention, so loading sets never leaks old fields. */
+const RPC_CONFIG_DEFAULTS: RpcConfig = {
+    type: ActivityType.PLAYING,
+    timestampMode: TimestampMode.NONE,
+};
+
+export function getCurrentRpcConfig(): RpcConfig {
+    const config: RpcConfig = {};
+    for (const key of RPC_CONFIG_KEYS) {
+        (config as any)[key] = settings.store[key];
+    }
+    return config;
+}
+
+/** Applies every field of a saved set, clearing anything the set does not define. */
+export function applyRpcConfig(config: RpcConfig) {
+    for (const key of RPC_CONFIG_KEYS) {
+        (settings.store as any)[key] = (config as any)[key] ?? (RPC_CONFIG_DEFAULTS as any)[key];
+    }
+    setRpc();
+}
+
+/**
+ * Saves the current fields under a name, replacing a set with the same name (case-insensitive).
+ * Returns an error message, or null on success.
+ */
+export function saveRpcSet(name: string): string | null {
+    const trimmed = name.trim();
+    if (!trimmed) return "Give the set a name first.";
+    if (trimmed.length > 32) return "Keep the set name under 32 characters.";
+
+    const sets = [...(settings.store.sets ?? [])];
+    const existing = sets.findIndex(set => set.name.toLowerCase() === trimmed.toLowerCase());
+    const set: RpcSet = { name: trimmed, updatedAt: Date.now(), config: getCurrentRpcConfig() };
+
+    if (existing === -1) sets.push(set);
+    else sets[existing] = set;
+
+    settings.store.sets = sets;
+    return null;
+}
+
+export function applyRpcSet(name: string): boolean {
+    const set = settings.store.sets?.find(s => s.name === name);
+    if (!set) return false;
+    applyRpcConfig(set.config);
+    return true;
+}
+
+export function deleteRpcSet(name: string) {
+    settings.store.sets = (settings.store.sets ?? []).filter(set => set.name !== name);
+}
 
 async function createActivity(): Promise<Activity | undefined> {
     const {
