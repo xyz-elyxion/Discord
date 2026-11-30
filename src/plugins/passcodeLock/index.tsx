@@ -639,7 +639,7 @@ const V1Plugin = {
         const { hash } = (settings as any).use(["hash"]);
         return (
             <Button
-                onClick={() => (V1Plugin as any).lock(hash ? "default" : "editor")}
+                onClick={() => (V1Plugin as any).changePasscode()}
             >
                 {hash ? "Change Passcode" : "Set Passcode"}
             </Button>
@@ -655,7 +655,19 @@ const V1Plugin = {
     focusListener: null as (() => void) | null,
     autolockTimeout: undefined as ReturnType<typeof setTimeout> | undefined,
 
-    lock(mode: "default" | "editor" = "default") {
+    /**
+     * Set a passcode for the first time, or replace an existing one. Replacing asks for the
+     * current passcode, then opens the editor for the new one. Before this, "Change Passcode"
+     * only opened the unlock screen, so entering the current code just unlocked Discord and
+     * the old passcode stayed.
+     */
+    changePasscode() {
+        if (!hasPasscode()) return this.lock("editor");
+
+        this.lock("default", () => this.lock("editor"));
+    },
+
+    lock(mode: "default" | "editor" = "default", onUnlocked?: () => void) {
         // Clean up any stale lock state from a previous failed attempt
         if (this.locked) this.unlock();
         if (!hasPasscode() && mode === "default") {
@@ -671,6 +683,7 @@ const V1Plugin = {
             onUnlock: (code?: string) => {
                 if (code) savePasscode(code);
                 this.unlock();
+                onUnlocked?.();
             },
             onCancel: () => this.unlock()
         });
